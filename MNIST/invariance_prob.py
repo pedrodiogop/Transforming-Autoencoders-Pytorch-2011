@@ -15,6 +15,10 @@ import os
 import torchvision
 import matplotlib.pyplot as plt
 import pandas as pd
+import torch.nn.functional as F
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+
 
 def _sample_T_R(B, H, W, dxdy, angle, scale, shear, device, pose_dim):
 
@@ -23,13 +27,15 @@ def _sample_T_R(B, H, W, dxdy, angle, scale, shear, device, pose_dim):
     dx_norm = tx / (W / 2.0)
     dy_norm = ty / (H / 2.0)
 
-    theta = torch.tensor(angle * torch.pi / 180)
+    r_theta = torch.tensor(angle * torch.pi / 180, device=device)
     #theta = angle * torch.pi / 180
-    cos_theta = torch.cos(theta)
-    sin_theta = torch.sin(theta)
+    cos_theta = torch.cos(r_theta)
+    sin_theta = torch.sin(r_theta)
 
-    shear_x = torch.tan(shear[0] * torch.pi / 180)
-    shear_y = torch.tan(shear[1] * torch.pi / 180)
+    sx_theta = torch.tensor(shear[0] * torch.pi / 180, device=device)
+    sy_theta = torch.tensor(shear[1] * torch.pi / 180, device=device)
+    shear_x = torch.tan(sx_theta)
+    shear_y = torch.tan(sy_theta)
 
     T = torch.zeros(B, 2, 3, device=device)
     T[:, 0, 0] = cos_theta * scale
@@ -69,29 +75,16 @@ def BatchShift(imbatch: torch.Tensor, padding_mode_sift, device, pose_dim, t_inp
 
     return inp_image
 
-def prob_media(all_prob_caps, vector_classes, n_classes=10):
-    n_caps = all_prob_caps.shape[0]
-    prob_soma = np.zeros((n_caps, n_classes), dtype=float)   # [40, 10]
-    prob_std = np.zeros((n_caps, n_classes), dtype=float)    # [40, 10]
-    for k in range(n_caps):
-        for c in range(n_classes):
-            p_kc = all_prob_caps[k, vector_classes == c]
-            prob_soma[k, c] = p_kc.sum().item()
-            prob_std[k, c] = p_kc.std().item()
-    n_por_classe = np.array([(vector_classes == c).sum().item() for c in range(n_classes)])
-    prob_media = prob_soma / n_por_classe
-    return prob_soma, prob_media, prob_std, n_por_classe
-
-
 def probs_com_transf(model, loader, transf_input):
     """p de cada cápsula para imagens transformadas (distribuição de treino)."""
     probs_list, labels_list = [], []
+    identidade = torch.tensor([0., 0., 0., 1., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
     with torch.no_grad():
         for img, labels in loader:
             img = img.to(DEVICE)
-            inp_img = BatchShift(
-                img, padding_mode_sift, DEVICE, LEN_POSE, transf_input)
-            _, prob = model(inp_img, [0, 0, 0, 1, 0, 0], sep=True)
+            dxy_id = identidade.repeat(img.size(0), 1)     # [B, 6], uma por imagem
+            inp_img = BatchShift(img, padding_mode_sift, DEVICE, LEN_POSE, transf_input)
+            _, prob = model(inp_img, dxy_id, sep=True)
             probs_list.append(prob.squeeze(-1).cpu())     # [40, B]
             # labels_list.append(labels.cpu())
     # print(len(probs_list))
@@ -126,17 +119,29 @@ if __name__ == '__main__':
     LEN_POSE = args.len_pose
     RANDOM_TRANSLATION = args.random_translation
     ROTATION_ANGLE = args.rotation_angle
-    # SEED = args.seed
-    SEED = 42
+    SEED = args.seed
+    #SEED = 42
     SCALE_MIN = args.scale_min
     SCALE_MAX = args.scale_max
     SHEAR = args.shear
     lr = args.lr
+    INVARIANCE_TRANSF = args.invariance_transf
     set_seed(SEED)
     RESULTS_DIR = f'Results/{args.dataset}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{RANDOM_TRANSLATION}_{ROTATION_ANGLE}_{SCALE_MIN}_{SCALE_MAX}_{SHEAR}_{lr}_{42}_20'
     RESULTS_DIR_INVARIANCE_PROB = f'{RESULTS_DIR}/Invariance_Prob'
     os.makedirs(RESULTS_DIR_INVARIANCE_PROB, exist_ok=True)
-
+    
+    CONFIG = {
+    #           índice, gama de treino,  rótulo do eixo x
+    'TX':      (0, (-2, 2),      "Translation $d_x$ (pixels)", [[-5, 0, 0, 1, 0, 0], [-4, 0, 0, 1, 0, 0], [-3, 0, 0, 1, 0, 0], [-2, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0], [2, 0, 0, 1, 0, 0], [3, 0, 0, 1, 0, 0], [4, 0, 0, 1, 0, 0], [5, 0, 0, 1, 0, 0]]),
+    'TY':      (1, (-2, 2),      "Translation $d_y$ (pixels)", [[0 , -3, 0, 1, 0, 0], [0, -2, 0, 1, 0, 0], [0, -1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0], [0, 3, 0, 1, 0, 0]]),
+    'ROTACAO': (2, (-15, 15),    "Rotation (degrees)", [[0 , 0, -20, 1, 0, 0], [0, 0, -15, 1, 0, 0], [0, 0, -10, 1, 0, 0], [0, 0, -5, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0 , 0, 5, 1, 0, 0], [0, 0, 10, 1, 0, 0], [0, 0, 15, 1, 0, 0], [0, 0, 20, 1, 0, 0]]),
+    'SCALE':   (3, (0.95, 1.2),  "Scale factor", [[0 , 0, 0, 1.3, 0, 0], [0, 0, 0, 1.2, 0, 0], [0, 0, 0, 1.1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0.97, 0, 0], [0 , 0, 0, 0.95, 0, 0], [0, 0, 0, 0.9, 0, 0]]),
+    'SX':      (4, (-10, 10),    "Horizontal shear (degrees)", [[0 , 0, 0, 1, -15, 0], [0, 0, 0, 1, -10, 0], [0, 0, 0, 1, -5, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 5, 0], [0, 0, 0, 1, 10, 0], [0 , 0, 0, 1, 15, 0]]),
+    'SY':      (5, (-10, 10),    "Vertical shear (degrees)", [[0 , 0, 0, 1, 0, -15], [0, 0, 0, 1, 0, -10], [0, 0, 0, 1, 0, -5], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 5], [0, 0, 0, 1, 0, 10], [0 , 0, 0, 1, 0, 15]]),
+}
+   
+    idx, train_range, xlabel, grafico_transf = CONFIG[INVARIANCE_TRANSF]
     padding_mode_sift = 'zeros'    
     dataset_class = getattr(datasets, DATASET)
     test_set = dataset_class(root="tmp", train=False, download=True, transform=ToTensor())
@@ -153,26 +158,61 @@ if __name__ == '__main__':
     capL_test.load_state_dict(torch.load(f'{RESULTS_DIR}/best_model.pth', map_location=DEVICE))
     capL_test.eval()
 
-    TX = [[-3, 0, 0, 1, 0, 0], [-2, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0], [2, 0, 0, 1, 0, 0], [3, 0, 0, 1, 0, 0]]
-    # TY = [[0 , -3, 0, 1, 0, 0], [0, -2, 0, 1, 0, 0], [0, -1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0], [0, 3, 0, 1, 0, 0]]
-    # ROTACAO = [[0 , 0, -20, 1, 0, 0], [0, 0, -15, 1, 0, 0], [0, 0, -10, 1, 0, 0], [0, 0, -5, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0 , 0, 5, 1, 0, 0], [0, 0, 10, 1, 0, 0], [0, 0, 15, 1, 0, 0], [0, 0, 20, 1, 0, 0]]
-    # SCALE = [[0 , 0, 0, 1.3, 0, 0], [0, 0, 0, 1.2, 0, 0], [0, 0, 0, 1.1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0.97, 0, 0], [0 , 0, 0, 0.95, 0, 0], [0, 0, 0, 0.9, 0, 0]]
-    # SX = [[0 , 0, 0, 1, -15, 0], [0, 0, 0, 1, -10, 0], [0, 0, 0, 1, -5, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 5, 0], [0, 0, 0, 1, 10, 0], [0 , 0, 0, 1, 15, 0]]
-    # SY = [[0 , 0, 0, 1, 0, -15], [0, 0, 0, 1, 0, -10], [0, 0, 0, 1, 0, -5], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 5], [0, 0, 0, 1, 0, 10], [0 , 0, 0, 1, 0, 15]]
-    
     all_prob_caps_without = probs_sem_transf(capL_test, testeloader)
-    for transf in TX:
+    transf_caps_all_prob = []
+    for transf in grafico_transf:
         all_prob_caps = probs_com_transf(capL_test, testeloader, transf)
         # all_prob_caps -> [num_caps, N_teste_images]
         transf_caps_all_prob.append(all_prob_caps)
 
-    print(len(transf_caps_all_prob))
-    exit()
-    _, matrix_prob_media, matrix_prob_std, _ = prob_media(all_prob_caps, vector_classes)
-    _, matrix_prob_media_without, matrix_prob_std_without, _ = prob_media(all_prob_caps_without, vector_classes)
+    #print(transf_caps_all_prob[0].shape) #torch.Size([40, 10000])
 
-    media_por_capsula = all_prob_caps.mean(dim=1).numpy()                       # [40] média sobre todas as imagens
-    std_por_capsula = all_prob_caps.std(dim=1).numpy()
+    p0 = all_prob_caps_without                                  # (40, 10000)
+    p_mean = p0.mean(dim=1).detach().cpu().numpy()     # (40,) p médio de cada cápsula
 
-    media_por_capsula_without = all_prob_caps_without.mean(dim=1).numpy()       # [40]  
-    std_por_capsula_without = all_prob_caps_without.std(dim=1).numpy()
+    delta = torch.stack([(pT - p0).abs().mean(dim=1)           # (40,) por transformação
+                     for pT in transf_caps_all_prob])       # -> (7, 40)
+    
+    # print(delta.shape)  # torch.Size([7, 40])
+
+    mags = [t[idx] for t in grafico_transf]                                   # -3 ... 3 (eixo x)
+    # print(delta[3].abs().max())   tensor(8.0391e-08)     
+    # print(torch.equal(transf_caps_all_prob[3], p0)) False -> Deu false porque a imagem de p0 é a original, e a de pT é a transformada (mesmo que seja identidade, a imagem é diferente).
+    # print(torch.allclose(transf_caps_all_prob[3], p0, atol=1e-6))   # True
+
+    d = delta.detach().cpu().numpy()          # (7, 40) — o matplotlib precisa de numpy em CPU
+    x = np.array(mags)                        # (7,)  → -3 ... 3
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+
+    # (a) todas as cápsulas
+    ax = axes[0]
+    for c in range(d.shape[1]):
+        if p_mean[c] > 0.50:
+            ax.plot(x, d[:, c], color="red", alpha=0.7, linewidth=1.2)
+        else:
+            ax.plot(x, d[:, c], color="gray", alpha=0.35, linewidth=1)
+    ax.set_title("(a) Per-capsule")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(r"$\frac{1}{N}\sum_i |p(T(x_i)) - p(x_i)|$")
+
+    # (b) agregado: mediana + intervalo interquartil
+    ax = axes[1]
+    med = np.median(d, axis=1)
+    q25, q75 = np.percentile(d, [25, 75], axis=1)
+    ax.plot(x, med, marker="o", color="C0", label="Median over capsules")
+    ax.fill_between(x, q25, q75, color="C0", alpha=0.25, label="IQR (25–75%)")
+    ax.set_title("(b) Aggregate (40 capsules)")
+    ax.set_xlabel(xlabel)
+    n_high = (p_mean > 0.50).sum()
+    ax.legend(handles=[Line2D([], [], color="red",  label=f"mean p > 0.50 ({n_high})"),
+                   Line2D([], [], color="gray", label=f"mean p ≤ 0.50 ({40 - n_high})")])
+
+    for ax in axes:
+        ax.axvspan(train_range[0], train_range[1], color="green", alpha=0.08)   # gama de treino (ajusta ao teu valor)
+        ax.set_xticks(x)
+        ax.grid(alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(f"{RESULTS_DIR_INVARIANCE_PROB}/{INVARIANCE_TRANSF}_Seed_{SEED}.pdf", bbox_inches="tight")
+    plt.show()
