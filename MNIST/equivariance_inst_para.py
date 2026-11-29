@@ -13,7 +13,6 @@ from CapLayer import CapLayer
 import torch.nn as nn
 import os
 import torchvision
-import matplotlib.pyplot as plt
 import pandas as pd
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
@@ -104,17 +103,19 @@ def inst_para_with_transf_on_image(model, loader, transf_input):
 def inst_para_add_transf(model, loader):
     """p de cada cápsula para as imagens originais (transformação identidade)."""
     identidade = torch.tensor([0., 0., 0., 1., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
-    ins_para_list = []
+    ins_para_list, prob_list = [], []
     with torch.no_grad():
         for img, _ in loader:
             img = img.to(DEVICE)
             dxy_id = identidade.repeat(img.size(0), 1)     # [B, 6], uma por imagem
-            _, _, inst_parameters = model(img, dxy_id, sep=True)
+            _, prob, inst_parameters = model(img, dxy_id, sep=True)
             #print(inst_parameters.shape)
             ins_para_list.append(inst_parameters) # torch.Size([40, 256, 6])
+            prob_list.append(prob.squeeze(-1)) 
     all_inst_parameters_caps_without = torch.cat(ins_para_list, dim=1)
-    all_inst_parameters_caps_without = all_inst_parameters_caps_without.to(DEVICE)   
-    return all_inst_parameters_caps_without # [caps, todas as imagens, dimensões da pose]
+    # all_inst_parameters_caps_without = all_inst_parameters_caps_without.to(DEVICE)   
+    p_mean = torch.cat(prob_list, dim=1).mean(dim=1)
+    return all_inst_parameters_caps_without, p_mean # [caps, todas as imagens, dimensões da pose]
 
 if __name__ == '__main__':
     
@@ -141,14 +142,14 @@ if __name__ == '__main__':
     set_seed(SEED)
 
     RESULTS_DIR = f'Results/{args.dataset}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{RANDOM_TRANSLATION}_{ROTATION_ANGLE}_{SCALE_MIN}_{SCALE_MAX}_{SHEAR}_{lr}_{42}_20'
-    RESULTS_DIR_EQUIVARIANCE_INSTATIATION_PARAMETERS = f'{RESULTS_DIR}/Equivariance_InstParameters'
+    RESULTS_DIR_EQUIVARIANCE_INSTATIATION_PARAMETERS = f'{RESULTS_DIR}/Equivariance_Inst_Parameters'
     os.makedirs(RESULTS_DIR_EQUIVARIANCE_INSTATIATION_PARAMETERS, exist_ok=True)
     
     CONFIG = {
     #           índice, gama de treino,  rótulo do eixo x
-    'TX':      (0, (-2, 2),      "Translation $d_x$ (pixels)", [[-8, 0, 0, 1, 0, 0] , [-7, 0, 0, 1, 0, 0], [-6, 0, 0, 1, 0, 0], [-5, 0, 0, 1, 0, 0], [-4, 0, 0, 1, 0, 0], [-3, 0, 0, 1, 0, 0], [-2, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0], [2, 0, 0, 1, 0, 0], [3, 0, 0, 1, 0, 0], [4, 0, 0, 1, 0, 0], [5, 0, 0, 1, 0, 0], [6, 0, 0, 1, 0, 0], [7, 0, 0, 1, 0, 0], [8, 0, 0, 1, 0, 0]]),
+    'TX':      (0, (-2, 2),      "Translation $d_x$ (pixels)", [[-13, 0, 0, 1, 0, 0] ,[-12, 0, 0, 1, 0, 0] ,[-11, 0, 0, 1, 0, 0] ,[-10, 0, 0, 1, 0, 0] ,[-9, 0, 0, 1, 0, 0] ,[-8, 0, 0, 1, 0, 0] , [-7, 0, 0, 1, 0, 0], [-6, 0, 0, 1, 0, 0], [-5, 0, 0, 1, 0, 0], [-4, 0, 0, 1, 0, 0], [-3, 0, 0, 1, 0, 0], [-2, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0], [2, 0, 0, 1, 0, 0], [3, 0, 0, 1, 0, 0], [4, 0, 0, 1, 0, 0], [5, 0, 0, 1, 0, 0], [6, 0, 0, 1, 0, 0], [7, 0, 0, 1, 0, 0], [8, 0, 0, 1, 0, 0], [9, 0, 0, 1, 0, 0], [10, 0, 0, 1, 0, 0], [11, 0, 0, 1, 0, 0], [12, 0, 0, 1, 0, 0], [13, 0, 0, 1, 0, 0]]),
     'TY':      (1, (-2, 2),      "Translation $d_y$ (pixels)", [[0 , -3, 0, 1, 0, 0], [0, -2, 0, 1, 0, 0], [0, -1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0], [0, 3, 0, 1, 0, 0]]),
-    'ROTACAO': (2, (-15, 15),    "Rotation (degrees)", [[0 , 0, -20, 1, 0, 0], [0, 0, -15, 1, 0, 0], [0, 0, -10, 1, 0, 0], [0, 0, -5, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0 , 0, 5, 1, 0, 0], [0, 0, 10, 1, 0, 0], [0, 0, 15, 1, 0, 0], [0, 0, 20, 1, 0, 0]]),
+    'ROTACAO': (2, (-15, 15),    "Rotation (degrees)", [[0 , 0, -40, 1, 0, 0], [0 , 0, -35, 1, 0, 0], [0 , 0, -30, 1, 0, 0], [0 , 0, -25, 1, 0, 0], [0 , 0, -20, 1, 0, 0], [0, 0, -15, 1, 0, 0], [0, 0, -10, 1, 0, 0], [0, 0, -5, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0 , 0, 5, 1, 0, 0], [0, 0, 10, 1, 0, 0], [0, 0, 15, 1, 0, 0], [0, 0, 20, 1, 0, 0], [0, 0, 25, 1, 0, 0], [0, 0, 30, 1, 0, 0], [0, 0, 35, 1, 0, 0], [0, 0, 40, 1, 0, 0]]),
     'SCALE':   (3, (0.95, 1.2),  "Scale factor", [[0 , 0, 0, 1.3, 0, 0], [0, 0, 0, 1.2, 0, 0], [0, 0, 0, 1.1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0.97, 0, 0], [0 , 0, 0, 0.95, 0, 0], [0, 0, 0, 0.9, 0, 0]]),
     'SX':      (4, (-10, 10),    "Horizontal shear (degrees)", [[0 , 0, 0, 1, -15, 0], [0, 0, 0, 1, -10, 0], [0, 0, 0, 1, -5, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 5, 0], [0, 0, 0, 1, 10, 0], [0 , 0, 0, 1, 15, 0]]),
     'SY':      (5, (-10, 10),    "Vertical shear (degrees)", [[0 , 0, 0, 1, 0, -15], [0, 0, 0, 1, 0, -10], [0, 0, 0, 1, 0, -5], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 5], [0, 0, 0, 1, 0, 10], [0 , 0, 0, 1, 0, 15]]),
@@ -173,7 +174,9 @@ if __name__ == '__main__':
 
     all_inst_parameters_img_with_transf = []
     all_inst_parameters_caps_add_r = []
-    insta_para_without = inst_para_add_transf(capL_test, testeloader)
+    insta_para_without, p_mean = inst_para_add_transf(capL_test, testeloader)
+    alta = (p_mean > 0.5).cpu().numpy()     # [40] bool
+    n_high = int(alta.sum())
     for transf in grafico_transf:
         all_inst_parameters_caps, r_in = inst_para_with_transf_on_image(capL_test, testeloader, transf)
         # all_inst_parameters_caps -> [num_caps, N_teste_images, dimensões da pose]
@@ -199,17 +202,56 @@ if __name__ == '__main__':
 
     POSE_NAMES = [r"t_x", r"t_y", r"\theta", r"s", r"sh_x", r"sh_y"]
     nome = POSE_NAMES[idx]
+    passo = 2 if len(x) > 9 else 1        # TX e ROTACAO têm 17 valores ### nao sei o que faz esta linha 
+    legenda = [Line2D([], [], color="red",  label=f"mean p > 0.50 ({n_high})"), ### nao sei o que faz esta linha 
+               Line2D([], [], color="gray", label=f"mean p ≤ 0.50 ({len(alta) - n_high})")] ### nao sei o que faz esta linha 
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for c in range(d.shape[1]):
-        ax.plot(x, d[:, c], alpha=0.6, linewidth=1)
+    for c in np.argsort(alta):              # cinzentas primeiro, vermelhas por cima
+        if alta[c]:
+            ax.plot(x, d[:, c], color="red", alpha=0.7, linewidth=1.2)
+        else:
+            ax.plot(x, d[:, c], color="gray", alpha=0.4, linewidth=1)
+    ax.legend(handles=legenda)
     ax.axvspan(train_range[0], train_range[1], color="green", alpha=0.08)  # gama de treino
-    ax.set_xticks(x)
+    ax.set_xticks(x[::passo])
     ax.set_xlabel(xlabel)
     ax.set_ylabel(rf"$\frac{{1}}{{N}}\sum_i |{nome}(T(x_i)) - ({nome}(x_i) + R_{{{nome}}})|$")
     ax.set_title(f"Equivariance error — {d.shape[1]} capsules")
     ax.grid(alpha=0.3)
     plt.tight_layout()
     plt.savefig(f"{RESULTS_DIR_EQUIVARIANCE_INSTATIATION_PARAMETERS}/{EQUIVARIANCE_TRANSF}_Seed_{SEED}.pdf",
+                bbox_inches="tight")
+    plt.show()
+
+    # ---------- invariância: dimensões não perturbadas ----------
+    erro_np = erro_equiv.detach().cpu().numpy()[ordem]          # [n_transf, 40, 6], ordenado por x
+    # escala de referência por cápsula e dimensão: desvio padrão de p_k(x) sobre as imagens
+    # std_px = insta_para_without.std(dim=1).detach().cpu().numpy()  # [40, 6]
+    # = erro_np / (std_px[None] + 1e-8)                    # erro relativo à variabilidade natural
+
+    outras = [k for k in range(erro_np.shape[2]) if k != idx]
+    fig, axes = plt.subplots(1, len(outras), figsize=(4 * len(outras), 4), sharey=False)
+    for ax, k in zip(axes, outras):
+        nk = POSE_NAMES[k]
+        for c in np.argsort(alta):
+            if alta[c]:
+                ax.plot(x, erro_np[:, c, k], color="red", alpha=0.7, linewidth=1.2)
+            else:
+                ax.plot(x, erro_np[:, c, k], color="gray", alpha=0.4, linewidth=1)
+        ax.axvspan(train_range[0], train_range[1], color="green", alpha=0.08)
+        ax.set_xticks(x[::passo])
+        ax.set_xlabel(xlabel)
+        ax.set_title(rf"${nk}$")
+        ax.tick_params(axis="x", labelsize=8)
+        ax.grid(alpha=0.3)
+        #ax.set_yscale("symlog", linthresh=0.01)   # linear abaixo de 0.01, logarítmica acima
+        ax.set_ylim(0, 0.4)        # zoom na zona perto de 0; ajuste o 0.2 ao que quiser ver
+        # ax.set_ylabel(rf"$\frac{{1}}{{N}}\sum_i |{nk}(T(x_i)) - {nk}(x_i)|$")
+    axes[0].legend(handles=legenda, fontsize=8)
+    axes[0].set_ylabel(r"$\frac{1}{N}\sum_i |p_k(T(x_i)) - p_k(x_i)|$")
+    fig.suptitle(f"Invariance of non-perturbed pose dimensions — {EQUIVARIANCE_TRANSF}")
+    plt.tight_layout()
+    plt.savefig(f"{RESULTS_DIR_EQUIVARIANCE_INSTATIATION_PARAMETERS}/{EQUIVARIANCE_TRANSF}_invariance_other_dims_Seed_{SEED}.pdf",
                 bbox_inches="tight")
     plt.show()
