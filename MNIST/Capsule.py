@@ -75,7 +75,7 @@ class Capsule(nn.Module):
 
         output = rec * prb # torch.mul(rec, prb)
         # return (output, normalize_pose, prb) if sp else output
-        return (output, prb) if sp else output
+        return (output, prb, transformer_pose) if sp else output
 
         ##### Codigo oficial ######
         # # Normalizar a pose para respeitar a regra: cos2+sin2​=1 
