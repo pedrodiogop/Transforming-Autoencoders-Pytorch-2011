@@ -17,11 +17,11 @@ class Feature_Map_CapLayer(nn.Module):
         # print(f"{len(self.caps)} capsules created") 
         # 25 capsules created
 
-    def forward(self, X, delxy):
-        caps_out = []
-        Prob = [] # Probability of feature being present, each capsule
-        for cap in self.caps:
-            out, _, prob, gen = cap(X, delxy)
+    def forward(self, X, delxy, prob_overrides=None):
+        prob_overrides = prob_overrides or {}
+        caps_out, Prob = [], []
+        for i, cap in enumerate(self.caps):
+            out, _, prob, gen = cap(X, delxy, prob_override=prob_overrides.get(i))
             caps_out.append(out)
             Prob.append(prob)
 

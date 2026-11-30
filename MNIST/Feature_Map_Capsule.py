@@ -84,7 +84,7 @@ class Feature_Map_Capsule(nn.Module):
 
     # inp/X -> batch of images
     # dxy/delxy -> batch of transformations
-    def forward(self, X, transformation): 
+    def forward(self, X, transformation, prob_override=None): 
 
         X = X.flatten(start_dim=1)
 
@@ -94,6 +94,11 @@ class Feature_Map_Capsule(nn.Module):
         pose = self.rec_pose(cap)
 
         prb = torch.sigmoid(self.rec_prob(cap))
+        
+        if prob_override is not None:
+            # aceita float (igual para todo o batch) ou tensor [B] / [B,1]
+            p = torch.as_tensor(prob_override, dtype=prb.dtype, device=prb.device)
+            prb = p.expand_as(prb) if p.dim() == 0 else p.view_as(prb)
 
         dx = pose[:, 0] + transformation[:, 0] # translaçao X
         dy = pose[:, 1] + transformation[:, 1] # translação Y 

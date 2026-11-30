@@ -50,6 +50,7 @@ def Get_Args():
     parser.add_argument('--seed',    type=int,   default=42, help='Random seed for reproducibility.')
     parser.add_argument('--custom_dataset', action='store_true', help='Specifically for test.py script. To use this feature, you must create a folder named "Mine_Dataset" inside the folder "Test" and place your custom dataset inside it.')
     parser.add_argument('--invariance_transf',     type=str,   default='TX',  help='Build the invariance probability for the transformation specified. Options: TX, TY, ROTACAO, SCALE, SX, SY')
+    parser.add_argument('--caps_visualization_transf',     type=str,   default='I',  help='Build the capsule visualziatin. Options: TX, TY, ROTACAO, SCALE, SX, SY')
 
 
     return parser.parse_args()
