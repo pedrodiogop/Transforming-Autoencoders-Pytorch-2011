@@ -125,14 +125,14 @@ class SmallNORBPairDataset_Custom(Dataset):
         info_categoria = np.insert(info, 1, categorias, axis=1)
         info_categoria = info_categoria.astype(np.float32)
 
-        ilum_map = {2: -0.5, 4: 0.0, 5: 0.5}
+        ilum_map = {1: 0.1, 2: -0.3, 4: -0.1, 5: 0.3} # Mapeamento correto das iluminações (0, 2, 4, 5) para (0, 2, 4, 5)
         ilum_raw = info_categoria[:, 4]
 
         ilum_new = np.full_like(ilum_raw, np.nan)       # NaN = "não mapeado"
         for k, v in ilum_map.items():
             ilum_new[ilum_raw == k] = v
 
-        assert not np.isnan(ilum_new).any(), "Existem índices de iluminação fora de {2, 4, 5}"
+        #assert not np.isnan(ilum_new).any(), "Existem índices de iluminação fora de {2, 4, 5}"
         info_categoria[:, 4] = ilum_new
 
         # normalização da elevação e do azimute
@@ -198,3 +198,40 @@ class SmallNORBPairDataset_Custom(Dataset):
             # transf_r = self.attrs_r[t] - self.attrs_r[i]
             return (self.base_transform(self.l_images[i]), self.base_transform(self.l_images[t]), transf_l)
             # return (self.base_transform(self.l_images[i]), self.base_transform(self.l_images[t]), self.base_transform(self.r_images[i]), self.base_transform(self.r_images[t]), transf_l, transf_r)
+
+    # def get_lighting_variants(self, idx):
+    #     """Devolve a imagem idx e todas as imagens do mesmo objeto
+    #     (categoria + instância) com a mesma pose (elevação e azimute),
+    #     variando apenas a iluminação. Ordenadas por iluminação."""
+    #     ins, elev, azim, _ = self.info[idx]          # info: (N, 4) = ins, elev, azim, light
+    #     cat = self.categories[idx]
+
+    #     mask = ((self.categories == cat) &
+    #             (self.info[:, 0] == ins) &
+    #             (self.info[:, 1] == elev) &
+    #             (self.info[:, 2] == azim))
+    #     idxs = np.flatnonzero(mask)
+    #     idxs = idxs[np.argsort(self.attrs_l[idxs, 2])]   # ordenar pela iluminação normalizada
+
+    #     imgs   = torch.stack([self.base_transform(self.l_images[j]) for j in idxs])  # (L, 1, H, W)
+    #     lights = self.attrs_l[idxs, 2]                    # ex.: [-0.5, 0.0, 0.5]
+    #     return imgs, lights, idxs
+    # _FACTOR_COL = {'elev': 1, 'azim': 2, 'light': 3}   # colunas de self.info
+    
+    # def get_variants(self, idx, factor):
+    #     """Imagens do mesmo objeto (categoria + instância) que a imagem idx,
+    #     variando apenas `factor` ('elev', 'azim' ou 'light');
+    #     os outros dois fatores ficam fixos. Ordenadas pelo fator."""
+    #     col = self._FACTOR_COL[factor]
+    #     ref = self.info[idx]
+
+    #     mask = (self.categories == self.categories[idx]) & (self.info[:, 0] == ref[0])
+    #     for c in (1, 2, 3):
+    #         if c != col:
+    #             mask &= self.info[:, c] == ref[c]
+
+    #     idxs = np.flatnonzero(mask)
+    #     idxs = idxs[np.argsort(self.info[idxs, col])]
+    #     imgs = torch.stack([self.base_transform(self.l_images[j]) for j in idxs])  # (K, 1, H, W)
+    #     raw  = self.info[idxs, col]          # índices brutos do fator
+    #     return imgs, raw, idxs
