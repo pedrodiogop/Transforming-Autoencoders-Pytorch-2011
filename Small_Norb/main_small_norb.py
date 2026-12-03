@@ -51,7 +51,7 @@ if __name__ == '__main__':
     # RESULTS_DIR_GRADIENTS = f'{RESULTS_DIR_TRAIN}/Gradients_log.txt'
 
     # RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{EVAL_BATCHES}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}'
-    RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}'
+    RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}_func_ativ_leaky_relu_1'
     os.makedirs(RESULTS_DIR, exist_ok=True)
     #RESULTS_DIR = f'{RESULTS}/MASK/{P_LOSS_FG}_{THR_IMAGE_OBJECT}_{K_KERNEL}'
     RESULTS_DIR_TRAIN = f'{RESULTS_DIR}/Train'
@@ -68,10 +68,13 @@ if __name__ == '__main__':
         split='train',
         image_size=IMAGE_SIZE,
         crop_size=CROP,
-        elev_idx=[1, 2, 4, 5, 7],
-        azim_idx=[4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
+        elev_idx=[1, 2, 4, 6, 7],
+        azim_idx=[2, 4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
         light_idx=[2, 4, 5]
     )
+        # elev_idx=[0, 1, 2, 4, 6, 7],
+        # azim_idx=[2, 4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
+        # light_idx=[1, 2, 4, 5]
     
     # testset  = SmallNORBPairDataset_Custom(
     #     PATH_DATASET_NORB, 
@@ -83,7 +86,7 @@ if __name__ == '__main__':
     #     light_idx=[2, 4, 5]
     # )
 
-    print(len(trainset)) # train_dataset: 47239200 || 18225 || 810000
+    print(len(trainset)) # train_dataset: 47 239 200 || 18225 || 810 000
 
     # train_sampler = RandomSampler(trainset, replacement=True, num_samples=ITERS_PER_EPOCH * BATCH_SIZE)
     trainloader = DataLoader(trainset, batch_size=BATCH_SIZE, shuffle=True, num_workers=6, pin_memory=True, persistent_workers=True)

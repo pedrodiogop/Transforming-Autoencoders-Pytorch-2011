@@ -125,7 +125,8 @@ class SmallNORBPairDataset_Custom(Dataset):
         info_categoria = np.insert(info, 1, categorias, axis=1)
         info_categoria = info_categoria.astype(np.float32)
 
-        ilum_map = {1: 0.1, 2: -0.3, 4: -0.1, 5: 0.3} # Mapeamento correto das iluminações (0, 2, 4, 5) para (0, 2, 4, 5)
+        # ilum_map = {1: 0.1, 2: -0.3, 4: -0.1, 5: 0.3} # Mapeamento correto das iluminações (0, 2, 4, 5) para (0, 2, 4, 5)
+        ilum_map = {2: -0.2, 4: 0, 5: 0.2} # Mapeamento correto das iluminações (0, 2, 4, 5) para (0, 2, 4, 5)
         ilum_raw = info_categoria[:, 4]
 
         ilum_new = np.full_like(ilum_raw, np.nan)       # NaN = "não mapeado"
