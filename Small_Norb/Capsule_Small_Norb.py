@@ -60,7 +60,8 @@ class Capsule(nn.Module):
 
         # print('x_y + del', (x_y + delxy).size()) 
         # x_y + del torch.Size([64, 2])   
-        gen = F.leaky_relu(self.pose_gen(pose), negative_slope=0.01)
+        #gen = F.leaky_relu(self.pose_gen(pose), negative_slope=0.005)
+        gen = F.relu(self.pose_gen(pose))
         # print('gen', gen.size()) 
         # gen torch.Size([64, 40])
 

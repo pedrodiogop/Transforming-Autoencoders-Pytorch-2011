@@ -49,9 +49,20 @@ if __name__ == '__main__':
     # Define the directory to save results
     # RESULTS_DIR_POSES = f'{RESULTS_DIR_TRAIN}/Poses'
     # RESULTS_DIR_GRADIENTS = f'{RESULTS_DIR_TRAIN}/Gradients_log.txt'
+    ELEV_IDX = [2, 3, 4, 6] # (0 to 8)
+    AZIM_IDX = [4, 6, 8, 10, 12, 14, 18, 20, 22, 28] # (0, 2, 4, ..., 34)
+    LIGHT_IDX = [1, 2, 4, 5] # (0 to 5)
+    
+    def idx_str(lst):
+        return '_'.join(map(str, lst))
 
     # RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{EVAL_BATCHES}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}'
-    RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}_func_ativ_leaky_relu_1'
+    # RESULTS_DIR = f'Results/{DATASET}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_{IMAGE_SIZE}_{CROP}_{lr}_{SEED}_relu_Transformations_{ELEV_IDX}_{AZIM_IDX}_{LIGHT_IDX}'
+    RESULTS_DIR = (
+    f'Results/{DATASET}/{BATCH_SIZE}_{NUM_CAPS}_{CAP_REC}_{CAP_GEN}_{LEN_POSE}_'
+    f'{IMAGE_SIZE}_{CROP}_{lr}_{SEED}_relu_transformations_'
+    f'ele_{idx_str(ELEV_IDX)}_azim_{idx_str(AZIM_IDX)}_light_{idx_str(LIGHT_IDX)}'
+)
     os.makedirs(RESULTS_DIR, exist_ok=True)
     #RESULTS_DIR = f'{RESULTS}/MASK/{P_LOSS_FG}_{THR_IMAGE_OBJECT}_{K_KERNEL}'
     RESULTS_DIR_TRAIN = f'{RESULTS_DIR}/Train'
@@ -63,19 +74,53 @@ if __name__ == '__main__':
     #RESULTS_DIR_GRADIENTS_MEAN_LAYERS = f'{RESULTS_DIR_TRAIN}/Mean_Gradients_by_Layer'
     #RESULTS_DIR_GENERATIVE = f'{RESULTS_DIR_TRAIN}/Generative_Plot'
 
+    # trainset = SmallNORBPairDataset_Custom(
+    #     PATH_DATASET_NORB,
+    #     split='train',
+    #     image_size=IMAGE_SIZE,
+    #     crop_size=CROP,
+    #     elev_idx=[1, 2, 4, 6, 7],
+    #     azim_idx=[2, 4],
+    #     light_idx=[1, 2, 4, 5]
+    # )
+
     trainset = SmallNORBPairDataset_Custom(
         PATH_DATASET_NORB,
         split='train',
         image_size=IMAGE_SIZE,
         crop_size=CROP,
-        elev_idx=[1, 2, 4, 6, 7],
-        azim_idx=[2, 4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
-        light_idx=[2, 4, 5]
+        elev_idx=ELEV_IDX,
+        azim_idx=AZIM_IDX,
+        light_idx=LIGHT_IDX
     )
-        # elev_idx=[0, 1, 2, 4, 6, 7],
-        # azim_idx=[2, 4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
-        # light_idx=[1, 2, 4, 5]
+
+    # trainset = SmallNORBPairDataset_Custom(
+    #     PATH_DATASET_NORB,
+    #     split='train',
+    #     image_size=IMAGE_SIZE,
+    #     crop_size=CROP,
+    #     elev_idx=[1, 2, 4, 6],
+    #     azim_idx=[2, 4, 6, 10, 14, 16, 18],
+    #     light_idx=[2, 4, 5]
+    # )
+
+
+
+    # Na dissertaçao tens estes valores 
+    # trainset = SmallNORBPairDataset_Custom( 
+    #     PATH_DATASET_NORB,
+    #     split='train',
+    #     image_size=IMAGE_SIZE,
+    #     crop_size=CROP,
+    #     elev_idx=[1, 2, 4, 6, 7],
+    #     azim_idx=[2, 4, 6, 10, 14, 16, 18, 20, 26, 28, 30],
+    #     light_idx=[2, 4, 5]
+    # )
     
+
+
+
+
     # testset  = SmallNORBPairDataset_Custom(
     #     PATH_DATASET_NORB, 
     #     split='test',  
@@ -89,7 +134,7 @@ if __name__ == '__main__':
     print(len(trainset)) # train_dataset: 47 239 200 || 18225 || 810 000
 
     # train_sampler = RandomSampler(trainset, replacement=True, num_samples=ITERS_PER_EPOCH * BATCH_SIZE)
-    trainloader = DataLoader(trainset, batch_size=BATCH_SIZE, shuffle=True, num_workers=6, pin_memory=True, persistent_workers=True)
+    trainloader = DataLoader(trainset, batch_size=BATCH_SIZE, shuffle=True, num_workers=4, pin_memory=True, persistent_workers=True)
     # print(f'Training batches: {len(trainloader)}') # trainloader: 10000 || 225 || 3165
 
     # trainloader = DataLoader(trainset, batch_size=BATCH_SIZE, shuffle=True, num_workers=4)
