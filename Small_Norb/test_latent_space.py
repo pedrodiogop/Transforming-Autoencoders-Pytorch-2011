@@ -25,6 +25,8 @@ MISSING_VALUE = 0.25            # cor da imagem quando não existe ground truth
 
 def target_raw(name, src_raw, p, tol=1e-4):
     """Índice bruto do fator `name` cujo valor normalizado é src + p, ou None se não existir."""
+    # if abs(p) < tol:          # perturbação nula -> o destino é a própria imagem de entrada
+    #     return src_raw
     if name == 'elev':
         goal = elev_norm(src_raw) + p
         for e in ELEV_RAW:
@@ -85,7 +87,7 @@ if __name__ == '__main__':
 
     ELEV_IDX = [2, 3, 4, 6]                           # (0 to 8)
     AZIM_IDX = [4, 6, 8, 10, 12, 14, 18, 20, 22, 28]  # (0, 2, 4, ..., 34)
-    LIGHT_IDX = [1, 2, 4, 5]                          # (0 to 5)
+    LIGHT_IDX = [ 1, 2, 4, 5]                          # (0 to 5)
 
     def idx_str(lst):
         return '_'.join(map(str, lst))
@@ -95,19 +97,37 @@ if __name__ == '__main__':
         f'{IMAGE_SIZE}_{CROP}_{lr}_{SEED}_relu_transformations_'
         f'ele_{idx_str(ELEV_IDX)}_azim_{idx_str(AZIM_IDX)}_light_{idx_str(LIGHT_IDX)}'
     )
+    LIGHT_IDX = [0, 1, 2, 4, 5]                          # (0 to 5)
 
-    ELEV_IDX = [2]   # 0.2
+
+    ELEV_IDX = [6]   # 0.2
     PERTURB_ELEV = [-1.6, -1.2, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 2.0, 2.4]
 
-    AZIM_IDX = [4]   # 0.1
+    # ELEV_IDX = [1]   # 0.2
+    # PERTURB_ELEV = [-1.4, -1.0, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 2.2, 2.6]
+
+    # ELEV_IDX = [6]   # 0.2 # 10_1
+    # PERTURB_ELEV = [-2.4, -2.0, -1.2, -1.0, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 1.2, 1.6]
+
+    # ELEV_IDX = [4]   # 0.2 # 20_5
+    # PERTURB_ELEV = [-2, -1.6, -0.8 ,-0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1.6, 2.0]
+
+    AZIM_IDX = [22]   # 0.1
     PERTURB_AZIM = [-0.5, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
                     1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8]
 
-    LIGHT_IDX = [5]  # 0.6  ilum_map = {2: -0.9, 4: -0.3, 1: 0.3, 5: 0.9}
+    # AZIM_IDX = [2]   # 0.1
+    # PERTURB_AZIM = [-0.4, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
+    #                 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.9]
+
+    LIGHT_IDX = [5]  # 0.6  ilum_map = {2: -0.9, 4: -0.3, 1: 0.3, 5: 0.9} # 2_20
     PERTURB_LIGHT = [-3.8, -3, -2.7, -2.4, -2.1, -1.8, -1.5, -1.2, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.2, 3]
 
-    # LIGHT_IDX = [1]  # 0.6  ilum_map = {2: -0.9, 4: -0.3, 1: 0.3, 5: 0.9}
-    # PERTURB_LIGHT = [-5.6 ,-4.1, -3, -2.1, -1.8, -1.5, -1.2, -0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 1.4, 2.4]
+    # LIGHT_IDX = [1]  # 0.6  ilum_map = {2: -0.9, 4: -0.3, 1: 0.3, 5: 0.9} 3_14
+    # PERTURB_LIGHT = [-3.2, -2.4, -2.1, -1.8, -1.5, -1.2, -0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.6]
+
+    # LIGHT_IDX = [0]  # 0.6  ilum_map = {2: -0.9, 4: -0.3, 1: 0.3, 5: 0.9} 6_22
+    # PERTURB_LIGHT = [-2.4, -2.1, -1.8, -1.5, -1.2, -0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4]
 
     DIM_NAMES = ['elev', 'azim', 'light']
     PERTURB_VALUES = {
@@ -144,7 +164,7 @@ if __name__ == '__main__':
         for split, dataset in datasets.items():
             full = full_datasets[split]
             lookup = lookups[split]
-            OUT_DIR = f'{RESULTS_DIR}/{split.capitalize()}/Latent_Space_Manipulation_Images'
+            OUT_DIR = f'{RESULTS_DIR}/{split.capitalize()}/Ele{str(ELEV_IDX)}_Azim{str(AZIM_IDX)}_Light{str(LIGHT_IDX)}/Latent_Space_Manipulation_Images'
             os.makedirs(OUT_DIR, exist_ok=True)
             print(f'[{split}] {len(dataset)} amostras')
 
