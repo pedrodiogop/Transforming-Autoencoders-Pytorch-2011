@@ -128,13 +128,33 @@ if __name__ == '__main__':
     dataset_class = getattr(datasets, DATASET)
     test_set = dataset_class(root="tmp", train=False, download=True, transform=ToTensor())
     testeloader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False, num_workers=0)
-    # 0, 1, 2, 3, 4, 7, 8, 11, 18, 61
-    image_index = 61 # Index of the image to visualize
+    
+    # targets = torch.as_tensor(test_set.targets)
+    # first_indices = {c: torch.where(targets == c)[0][:5].tolist() for c in range(10)}
+    # for c, idx in first_indices.items():
+    #     print(f"Class {c}: {idx}")
+    # exit()
+    # Class 0: [3, 10, 13, 25, 28]
+    # Class 1: [2, 5, 14, 29, 31]
+    # Class 2: [1, 35, 38, 43, 47]
+    # Class 3: [18, 30, 32, 44, 51]
+    # Class 4: [4, 6, 19, 24, 27]
+    # Class 5: [8, 15, 23, 45, 52]
+    # Class 6: [11, 21, 22, 50, 54]
+    # Class 7: [0, 17, 26, 34, 36]
+    # Class 8: [61, 84, 110, 128, 134]
+    # Class 9: [7, 9, 12, 16, 20]
+    targets = torch.as_tensor(test_set.targets)
+    first_indices = {c: torch.where(targets == c)[0][:5].tolist() for c in range(10)}
+    #for c, idx in first_indices.items():
+    #    print(f"Class {c}: {idx}")
+    image_index = 0 # Index of the image to visualize
     # testeloader.dataset[i][j] -> (image,label)
     sample = testeloader.dataset[image_index][0]  # (C, H, W)
-    label = testeloader.dataset[image_index][1]
-    print(label)
-   # print(testeloader.dataset.targets[:70])
+    # label = testeloader.dataset[image_index][1]
+    # print(label)
+    # print(testeloader.dataset.targets[:70])
+    
     IN_DIM = sample.numel()  # total number of pixels (C*H*W)
     IMG_C, IMG_H, IMG_W = sample.shape
 
@@ -143,52 +163,54 @@ if __name__ == '__main__':
 
     capL_feature_map.load_state_dict(torch.load(f'{RESULTS_DIR}/best_model.pth', map_location=DEVICE))
     capL_feature_map.eval()
-    
+
+#     CONFIG = {
+#     #           índice, gama de treino,  rótulo do eixo x
+#     'I':   ("Identidade", [0, 0, 0, 1, 0, 0]),
+#     'TX':           ("T_X", [4, 0, 0, 1, 0, 0]),
+#     'TY':           ("T_Y", [0, 4, 0, 1, 0, 0]),
+#     'R':            ("R", [0, 0, 30, 1, 0, 0]),
+#     'S':            ("S", [0, 0, 0, 0.60, 0, 0]),
+#     'SX':           ("SX", [0, 0, 0, 1, 20, 0]),
+#     'SY':           ("SY", [0, 0, 0, 1, 0, 20]),
+# }
+    # transformacao_controlada_string, vector_shift  = CONFIG[CAPS_VISUALIZATION_TRANSFORMATION]
+    # apenas transformar uma opreação
+    # shifts_identidade = [0, 0, 0, 1, 0, 0] # TX
+    # shifts_tx = [4, 0, 0, 1, 0, 0] # TX
+    # shifts_ty = [0, 4, 0, 1, 0, 0] # TY
+    # shifts_r = [0, 0, 30, 1, 0, 0] # R
+    # shifts_s0 = [0, 0, 0, 1.4, 0, 0] # S
+    # shifts_s0 = [0, 0, 0, 0.9, 0, 0] # S
+    # shifts_sx = [0, 0, 0, 1, 20, 0] # SX
+    # shifts_sy = [0, 0, 0, 1, 0, 20] # SY
+    # target, transformations = BatchShift_torch_test(sample, vector_shift)
+
+        # ── Varrimento da translação vertical (TY) para um dígito da classe 1 ─────
+    CLASS_ID = 1
+    image_index = first_indices[CLASS_ID][0]          # primeiro dígito da classe 1 (índice 2)
+    TY_VALUES = list(range(-8, 9, 2))                 # [-8, -6, -4, -2, 0, 2, 4, 6, 8]
+
+    sample = testeloader.dataset[image_index][0]      # (C, H, W)
+    label = testeloader.dataset[image_index][1]
+
     with torch.no_grad():
-        sample = sample.unsqueeze(0) # Add a batch dimension to the sample
-        sample = sample.to(DEVICE)
-        # Para transfomração normal como no treino
-        # target, transformations, inp_img = BatchShift_torch_Rotation(sample, [-RANDOM_TRANSLATION, RANDOM_TRANSLATION], [-ROTATION_ANGLE, ROTATION_ANGLE], [SCALE_MIN, SCALE_MAX], [-SHEAR, SHEAR], padding_mode_sift, DEVICE, LEN_POSE)
-        CONFIG = {
-            #           índice, gama de treino,  rótulo do eixo x
-            'I':   ("Identidade", [0, 0, 0, 1, 0, 0]),
-            'TX':           ("T_X", [4, 0, 0, 1, 0, 0]),
-            'TY':           ("T_Y", [0, 4, 0, 1, 0, 0]),
-            'R':            ("R", [0, 0, 30, 1, 0, 0]),
-            'S':            ("S", [0, 0, 0, 0.60, 0, 0]),
-            'SX':           ("SX", [0, 0, 0, 1, 20, 0]),
-            'SY':           ("SY", [0, 0, 0, 1, 0, 20]),
-        }
+        sample = sample.unsqueeze(0).to(DEVICE)       # (1, C, H, W)
+        inp_img = sample                              # a imagem de entrada NÃO é transformada
 
-        transformacao_controlada_string, vector_shift  = CONFIG[CAPS_VISUALIZATION_TRANSFORMATION]
+        for ty in TY_VALUES:
+            shifts = [0, ty, 0, 1, 0, 0]              # [tx, ty, rot, scale, shear_x, shear_y]
+            target, transformations = BatchShift_torch_test(
+                inp_img, shifts, padding_mode_sift, DEVICE, LEN_POSE
+            )
 
-        # apenas transformar uma opreação
-        # shifts_identidade = [0, 0, 0, 1, 0, 0] # TX
-        # shifts_tx = [4, 0, 0, 1, 0, 0] # TX
-        # shifts_ty = [0, 4, 0, 1, 0, 0] # TY
-        # shifts_r = [0, 0, 30, 1, 0, 0] # R
-        # shifts_s0 = [0, 0, 0, 1.4, 0, 0] # S
-        # shifts_s0 = [0, 0, 0, 0.9, 0, 0] # S
-        # shifts_sx = [0, 0, 0, 1, 20, 0] # SX
-        # shifts_sy = [0, 0, 0, 1, 0, 20] # SY
+            capsule_stacked, reconstruction_image, all_probs, _ = capL_feature_map(inp_img, transformations)
+            reconstruction_image = reconstruction_image.view(-1, IMG_C, IMG_H, IMG_W)
 
-        target, transformations = BatchShift_torch_test(sample, vector_shift)
+            num_caps = capsule_stacked.shape[0]
+            caps_imgs = capsule_stacked.view(num_caps, IMG_C, IMG_H, IMG_W)
 
+            file_path = f'{RESULTS_DIR_PARTIAL_RECONSTRUCTIONS}/TY_sweep/{label}_{image_index}/ty_{ty}'
 
-        # RANDOM_TRANSFORMATIONS = f'{RANDOM_TRANSLATION}_{ROTATION_ANGLE}'
-        capsule_stacked, reconstruction_image, all_probs, _ = capL_feature_map(sample, transformations)
-        #capsule_stacked, reconstruction_image, all_probs, _ = capL_feature_map(inp_img, transformations, prob_overrides={2 : 1})
-        # print(capsule_stacked.size()) torch.Size([25, 1, 784])
-        reconstruction_image = reconstruction_image.view(-1, IMG_C, IMG_H, IMG_W)
-
-        num_caps = capsule_stacked.shape[0]
-        caps_imgs = capsule_stacked.view(num_caps, IMG_C, IMG_H, IMG_W)
-        # print(caps_imgs.size()) # torch.Size([25, 1, 28, 28])
-
-        transformations_str = '_'.join(str(round(float(v), 2)) for v in transformations.flatten())
-        file_path = f'{RESULTS_DIR_PARTIAL_RECONSTRUCTIONS}/Controlada_transformacao/Capsules/{label}/{transformacao_controlada_string}'
-        # file_path = f'{RESULTS_DIR_PARTIAL_RECONSTRUCTIONS}/Capsules/{label}/{transformations_str}'
-
-        plot_feature_maps_rows(caps_imgs, sample, reconstruction_image, target, all_probs, file_path)
-        Input_Target_Output_Images(sample, target, reconstruction_image, file_path)
-        # PlotGenerativeFeatureMaps(capL_feature_map, sample, transformations, IMG_H, IMG_W, file_path, NUM_CAPS, CAP_GEN)
+            plot_feature_maps_rows(caps_imgs, inp_img, reconstruction_image, target, all_probs, file_path)
+            Input_Target_Output_Images(inp_img, target, reconstruction_image, file_path)
