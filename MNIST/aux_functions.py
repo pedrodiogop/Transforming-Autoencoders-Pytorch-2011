@@ -432,6 +432,40 @@ def plot_feature_maps_rows(caps_imgs, inp, out, target, all_probs, file_path, cm
     plt.savefig(f'{file_path}/sum_caps_partial_reconstructions.pdf', bbox_inches="tight")
     plt.close(fig)
 
+def plot_capsule_outputs(caps_imgs, all_probs, file_path, cmap='viridis'):
+    # caps_imgs: torch.Size([num_caps, 1, 28, 28])
+    imgs = caps_imgs.detach().cpu().numpy()
+    if imgs.ndim == 4:
+        imgs = imgs.squeeze(1)                      # (num_caps, 28, 28)
+
+    all_probs = all_probs.detach().cpu().flatten()
+    num_caps = imgs.shape[0]
+
+    # 2 linhas: escala real + recortada para [0, 1]
+    fig, axes = plt.subplots(2, num_caps, figsize=(num_caps * 4, 2 * 4))
+    axes = np.array(axes).reshape(2, num_caps)
+
+    for i in range(num_caps):
+        img = imgs[i]
+        vmin, vmax = img.min(), img.max()
+
+        # linha normal (escala real do valor)
+        ax_normal = axes[0, i]
+        im = ax_normal.imshow(img, cmap=cmap, vmin=vmin, vmax=vmax)
+        ax_normal.set_title(f"C{i}; P={all_probs[i]:.2f}\n[{vmin:.2f}, {vmax:.2f}]", fontsize=40)
+        fig.colorbar(im, ax=ax_normal, fraction=0.046, pad=0.04)
+
+        # linha clamped (recortada para [0, 1], cinzento)
+        ax_clamped = axes[1, i]
+        im_clamped = ax_clamped.imshow(np.clip(img, 0.0, 1.0), cmap='gray', vmin=0.0, vmax=1.0)
+        fig.colorbar(im_clamped, ax=ax_clamped, fraction=0.046, pad=0.04)
+
+    plt.tight_layout()
+
+    os.makedirs(file_path, exist_ok=True)
+    plt.savefig(f'{file_path}/caps_partial_reconstructions.pdf', bbox_inches="tight")
+    plt.close(fig)
+
 # def PlotGenerativeFeatureMaps(capL, X, transformation, img_h, img_w, file_path, num_capsule, num_generative):
 
 #     fig_w = num_generative * 3

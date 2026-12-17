@@ -1,8 +1,9 @@
+
 import os
 import torch
 import torchvision
 import matplotlib.pyplot as plt
-from aux_functions import Get_Args, BatchShift_torch_Rotation, plot_feature_maps_rows, Input_Target_Output_Images, set_seed #, PlotGenerativeFeatureMaps,
+from aux_functions import Get_Args, BatchShift_torch_Rotation, plot_feature_maps_rows, Input_Target_Output_Images, set_seed, plot_capsule_outputs #, PlotGenerativeFeatureMaps,
 from torchvision import datasets
 from torchvision.transforms import ToTensor
 from torch.utils.data import DataLoader
@@ -176,20 +177,31 @@ if __name__ == '__main__':
 # }
     # transformacao_controlada_string, vector_shift  = CONFIG[CAPS_VISUALIZATION_TRANSFORMATION]
     # apenas transformar uma opreação
-    # shifts_identidade = [0, 0, 0, 1, 0, 0] # TX
-    # shifts_tx = [4, 0, 0, 1, 0, 0] # TX
-    # shifts_ty = [0, 4, 0, 1, 0, 0] # TY
-    # shifts_r = [0, 0, 30, 1, 0, 0] # R
-    # shifts_s0 = [0, 0, 0, 1.4, 0, 0] # S
-    # shifts_s0 = [0, 0, 0, 0.9, 0, 0] # S
-    # shifts_sx = [0, 0, 0, 1, 20, 0] # SX
-    # shifts_sy = [0, 0, 0, 1, 0, 20] # SY
-    # target, transformations = BatchShift_torch_test(sample, vector_shift)
+        # Cada entrada: nome legível -> vetor [tx, ty, rot, scale, shear_x, shear_y]
+    # TRANSFORMS = {
+    #     'identity':   [0,  0,   0, 1.0,   0,   0],
+    #     'tx_+4':      [4,  0,   0, 1.0,   0,   0],
+    #     'tx_-4':      [-4, 0,   0, 1.0,   0,   0],
+    #     'ty_+4':      [0,  4,   0, 1.0,   0,   0],
+    #     'ty_-4':      [0, -4,   0, 1.0,   0,   0],
+    #     'rot_+30':    [0,  0,  30, 1.0,   0,   0],
+    #     'rot_-30':    [0,  0, -30, 1.0,   0,   0],
+    #     'scale_1.5':  [0,  0,   0, 1.5,   0,   0],
+    #     'scale_0.85': [0,  0,   0, 0.85,  0,   0],
+    #     'shx_+20':    [0,  0,   0, 1.0,  20,   0],
+    #     'shx_-20':    [0,  0,   0, 1.0, -20,   0],
+    #     'shy_+20':    [0,  0,   0, 1.0,   0,  20],
+    #     'shy_-20':    [0,  0,   0, 1.0,   0, -20],
+    # }
+    TRANSFORMS = {
+        'scale_2':  [0,  0,   0, 2,   0,   0],
+        'scale_0.65': [0,  0,   0, 0.65,  0,   0],
+        'scale_1.5':  [0,  0,   0, 1.5,   0,   0],
+        'scale_0.85': [0,  0,   0, 0.85,  0,   0],
+    }
 
-        # ── Varrimento da translação vertical (TY) para um dígito da classe 1 ─────
-    CLASS_ID = 1
-    image_index = first_indices[CLASS_ID][0]          # primeiro dígito da classe 1 (índice 2)
-    TY_VALUES = list(range(-8, 9, 2))                 # [-8, -6, -4, -2, 0, 2, 4, 6, 8]
+    CLASS_ID = 8
+    image_index = first_indices[CLASS_ID][0]          # primeiro dígito da classe 8 (índice 61)
 
     sample = testeloader.dataset[image_index][0]      # (C, H, W)
     label = testeloader.dataset[image_index][1]
@@ -198,10 +210,9 @@ if __name__ == '__main__':
         sample = sample.unsqueeze(0).to(DEVICE)       # (1, C, H, W)
         inp_img = sample                              # a imagem de entrada NÃO é transformada
 
-        for ty in TY_VALUES:
-            shifts = [0, ty, 0, 1, 0, 0]              # [tx, ty, rot, scale, shear_x, shear_y]
+        for name, shift in TRANSFORMS.items():
             target, transformations = BatchShift_torch_test(
-                inp_img, shifts, padding_mode_sift, DEVICE, LEN_POSE
+                inp_img, shift, padding_mode_sift, DEVICE, LEN_POSE
             )
 
             capsule_stacked, reconstruction_image, all_probs, _ = capL_feature_map(inp_img, transformations)
@@ -210,7 +221,8 @@ if __name__ == '__main__':
             num_caps = capsule_stacked.shape[0]
             caps_imgs = capsule_stacked.view(num_caps, IMG_C, IMG_H, IMG_W)
 
-            file_path = f'{RESULTS_DIR_PARTIAL_RECONSTRUCTIONS}/TY_sweep/{label}_{image_index}/ty_{ty}'
+            # pasta por transformação, ex.: .../Controlled_Transforms/8_61/rot_+30
+            file_path = f'{RESULTS_DIR_PARTIAL_RECONSTRUCTIONS}/Controlled_Transforms/{label}_{image_index}/{name}'
 
-            plot_feature_maps_rows(caps_imgs, inp_img, reconstruction_image, target, all_probs, file_path)
+            plot_capsule_outputs(caps_imgs, all_probs, file_path)
             Input_Target_Output_Images(inp_img, target, reconstruction_image, file_path)
