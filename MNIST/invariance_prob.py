@@ -84,7 +84,7 @@ def probs_com_transf(model, loader, transf_input):
             img = img.to(DEVICE)
             dxy_id = identidade.repeat(img.size(0), 1)     # [B, 6], uma por imagem
             inp_img = BatchShift(img, padding_mode_sift, DEVICE, LEN_POSE, transf_input)
-            _, prob = model(inp_img, dxy_id, sep=True)
+            _, prob, _ = model(inp_img, dxy_id, sep=True)
             probs_list.append(prob.squeeze(-1).cpu())     # [40, B]
             # labels_list.append(labels.cpu())
     # print(len(probs_list))
@@ -100,10 +100,22 @@ def probs_sem_transf(model, loader):
         for img, labels in loader:
             img = img.to(DEVICE)
             dxy_id = identidade.repeat(img.size(0), 1)     # [B, 6], uma por imagem
-            _, prob = model(img, dxy_id, sep=True)
+            _, prob, _ = model(img, dxy_id, sep=True)
             probs_list.append(prob.squeeze(-1).cpu())
     all_prob_caps_without = torch.cat(probs_list, dim=1)
     return all_prob_caps_without
+
+def print_delta_por_capsula(valor, x, d, p_mean):
+    """Imprime |p(T(x)) - p(x)| médio de cada cápsula para uma magnitude da transformação."""
+    idx_v = np.where(np.isclose(x, valor))[0]           # isclose evita problemas com floats (ex.: 0.97)
+    if len(idx_v) == 0:
+        print(f"Valor {valor} não existe em {x.tolist()}")
+        return
+    i = idx_v[0]
+    print(f"\n{INVARIANCE_TRANSF} = {valor}")
+    print(f"{'Cápsula':>8} {'mean p':>8} {'delta':>8}")
+    for k in range(d.shape[1]):
+        print(f"{k:>8} {p_mean[k]:>8.3f} {d[i, k]:>8.4f}")
 
 if __name__ == '__main__':
     
@@ -132,7 +144,6 @@ if __name__ == '__main__':
     os.makedirs(RESULTS_DIR_INVARIANCE_PROB, exist_ok=True)
     
     CONFIG = {
-    #           índice, gama de treino,  rótulo do eixo x
     'TX':      (0, (-2, 2),      "Translation $d_x$ (pixels)", [[-5, 0, 0, 1, 0, 0], [-4, 0, 0, 1, 0, 0], [-3, 0, 0, 1, 0, 0], [-2, 0, 0, 1, 0, 0], [-1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0], [2, 0, 0, 1, 0, 0], [3, 0, 0, 1, 0, 0], [4, 0, 0, 1, 0, 0], [5, 0, 0, 1, 0, 0]]),
     'TY':      (1, (-2, 2),      "Translation $d_y$ (pixels)", [[0 , -3, 0, 1, 0, 0], [0, -2, 0, 1, 0, 0], [0, -1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0], [0, 3, 0, 1, 0, 0]]),
     'ROTACAO': (2, (-15, 15),    "Rotation (degrees)", [[0 , 0, -20, 1, 0, 0], [0, 0, -15, 1, 0, 0], [0, 0, -10, 1, 0, 0], [0, 0, -5, 1, 0, 0], [0, 0, 0, 1, 0, 0], [0 , 0, 5, 1, 0, 0], [0, 0, 10, 1, 0, 0], [0, 0, 15, 1, 0, 0], [0, 0, 20, 1, 0, 0]]),
@@ -146,15 +157,13 @@ if __name__ == '__main__':
     dataset_class = getattr(datasets, DATASET)
     test_set = dataset_class(root="tmp", train=False, download=True, transform=ToTensor())
         
-    testeloader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False, num_workers=2)
+    testeloader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False, num_workers=0)
     sample = testeloader.dataset[0][0]  # (C, H, W)
     IN_DIM = sample.numel()  # total number of pixels (C*H*W)
     IMG_C, IMG_H, IMG_W = sample.shape
 
     capL_test = CapLayer(NUM_CAPS, IN_DIM, CAP_REC, CAP_GEN, LEN_POSE)
     capL_test = capL_test.to(DEVICE)
-    # crit = nn.BCEWithLogitsLoss() 
-
     capL_test.load_state_dict(torch.load(f'{RESULTS_DIR}/best_model.pth', map_location=DEVICE))
     capL_test.eval()
 
@@ -182,6 +191,7 @@ if __name__ == '__main__':
 
     d = delta.detach().cpu().numpy()          # (7, 40) — o matplotlib precisa de numpy em CPU
     x = np.array(mags)                        # (7,)  → -3 ... 3
+    print_delta_por_capsula(-15, x, d, p_mean)
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
 
@@ -205,8 +215,12 @@ if __name__ == '__main__':
     ax.set_title("(b) Aggregate (40 capsules)")
     ax.set_xlabel(xlabel)
     n_high = (p_mean > 0.50).sum()
-    ax.legend(handles=[Line2D([], [], color="red",  label=f"mean p > 0.50 ({n_high})"),
-                   Line2D([], [], color="gray", label=f"mean p ≤ 0.50 ({40 - n_high})")])
+    # ax.legend(handles=[Line2D([], [], color="red",  label=f"mean p > 0.50 ({n_high})"),
+    #                Line2D([], [], color="gray", label=f"mean p ≤ 0.50 ({40 - n_high})")])
+    
+    axes[0].legend(handles=[Line2D([], [], color="red",  label=f"mean p > 0.50 ({n_high})"),
+                        Line2D([], [], color="gray", label=f"mean p ≤ 0.50 ({40 - n_high})")])
+    axes[1].legend()
 
     for ax in axes:
         ax.axvspan(train_range[0], train_range[1], color="green", alpha=0.08)   # gama de treino (ajusta ao teu valor)
@@ -216,3 +230,4 @@ if __name__ == '__main__':
     plt.tight_layout()
     plt.savefig(f"{RESULTS_DIR_INVARIANCE_PROB}/{INVARIANCE_TRANSF}_Seed_{SEED}.pdf", bbox_inches="tight")
     plt.show()
+    plt.close(fig)

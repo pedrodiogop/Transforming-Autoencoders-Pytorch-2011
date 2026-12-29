@@ -7,7 +7,7 @@ import numpy as np
 from torchvision import datasets
 from torchvision.transforms import ToTensor
 from torch.utils.data import DataLoader
-from aux_functions import Get_Args, set_seed, BatchShift_torch_Rotation
+from aux_functions import Get_Args, set_seed, BatchShift_torch_Rotation, Save_In_Out_Target_Images
 import torch
 from CapLayer import CapLayer
 import torch.nn as nn
@@ -20,13 +20,13 @@ import pandas as pd
 
 def probs_sem_transf(model, loader):
     """p de cada cápsula para as imagens originais (transformação identidade)."""
-    identidade = torch.tensor([0., 0., 0., 1., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
+    identidade = torch.tensor([0., 0., 0., 0., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
     probs_list, labels_list = [], []
     with torch.no_grad():
         for img, labels in loader:
             img = img.to(DEVICE)
             dxy_id = identidade.repeat(img.size(0), 1)     # [B, 6], uma por imagem
-            _, prob = model(img, dxy_id, sep=True)
+            _, prob, _ = model(img, dxy_id, sep=True)
             probs_list.append(prob.squeeze(-1).cpu())
             labels_list.append(labels.cpu())
     P = torch.cat(probs_list, dim=1)
@@ -50,16 +50,26 @@ def prob_media(all_prob_caps, vector_classes, n_classes=10):
 def probs_com_transf(model, loader):
     """p de cada cápsula para imagens transformadas (distribuição de treino)."""
     probs_list, labels_list = [], []
+    identidade = torch.tensor([0., 0., 0., 0., 0., 0.], device=DEVICE)
     with torch.no_grad():
-        for img, labels in loader:
+        for i, (img, labels) in enumerate(loader):
             img = img.to(DEVICE)
+            dxy_id = identidade.repeat(img.size(0), 1)
             _, dxy, inp_img = BatchShift_torch_Rotation(
                 img, [-RANDOM_TRANSLATION, RANDOM_TRANSLATION],
                 [-ROTATION_ANGLE, ROTATION_ANGLE], [SCALE_MIN, SCALE_MAX],
                 [-SHEAR, SHEAR], padding_mode_sift, DEVICE, LEN_POSE)
-            _, prob = model(inp_img, dxy, sep=True)
+            #inp_img = torch.ones_like(img)      # imagens totalmente pretas
+            #inp_img = torch.zeros_like(img)      # imagens totalmente pretas
+            #out, prob, _ = model(inp_img, dxy, sep=True)
+            out, prob, _ = model(inp_img, dxy_id, sep=True)
+            if i == 0:                          # só o primeiro batch (256 imagens se BATCH_SIZE = 256)
+                Save_In_Out_Target_Images(inp_img, None, out.reshape_as(inp_img), 0, i,
+                                          f"{RESULTS_DIR_RELATIONSHIP_CAPS_CLASSES}/In_Out_Images",
+                                          DATASET)
             probs_list.append(prob.squeeze(-1).cpu())     # [40, B]
             labels_list.append(labels.cpu())
+    
     # print(len(probs_list))
     all_prob_caps = torch.cat(probs_list, dim=1)                       # [40, N_teste]
     classes = torch.cat(labels_list, dim=0)                      # [N_teste]
@@ -79,31 +89,36 @@ def guardar_resultados(matrix_prob_media, matrix_prob_std, media_por_capsula, st
     ax.set_xticklabels([str(k) for k in range(n_caps)] + ["Mean"])
     ax.set_yticks(list(range(n_classes)) + [n_classes])                
     ax.set_yticklabels([str(c) for c in range(n_classes)] + ["Mean"]) 
-    ax.set_yticks(range(n_classes));  ax.set_yticklabels(range(n_classes))
+    #ax.set_yticks(range(n_classes));  ax.set_yticklabels(range(n_classes))
     ax.set_xlabel("Capsule");  ax.set_ylabel("Class")
     ax.set_title(f"Mean ± std of probabilities; {nome}; Seed={seed}")
-    fig.colorbar(im, ax=ax)
+    #fig.colorbar(im, ax=ax)
     #fig.colorbar(im, ax=ax, label="Mean of probabilities")
 
     # --- valores em cada célula ---
     for c in range(n_classes):                         # linhas = classes
         for k in range(n_caps):                        # colunas = cápsulas
             ax.text(k, c, f"{matrix_prob_media[k, c]:.2f}\n±{matrix_prob_std[k, c]:.2f}",
-                    ha="center", va="center", fontsize=7, fontweight="bold",
+                    ha="center", va="center", fontsize=9, fontweight="bold",
                     color="white" if matrix_prob_media[k, c] > 0.5 else "black")
         # última coluna: média das frações da classe
         ax.text(n_caps, c, f"{media_por_classe[c]:.2f}", ha="center", va="center",
-                fontsize=6, fontweight="bold", color="black")
+                fontsize=8, fontweight="bold", color="black")
 
     for k in range(n_caps):
         ax.text(k, n_classes, f"{media_por_capsula[k]:.2f}\n±{std_por_capsula[k]:.2f}", ha="center", va="center",
-                fontsize=6, fontweight="bold", color="black")
+                fontsize=8, fontweight="bold", color="black")
+
+    # for k in range(n_caps):
+    #     ax.text(k, n_classes, f"{media_por_capsula[k]:.2f}", ha="center", va="center",
+    #     fontsize=10, fontweight="bold", color="black")
 
     ax.axvline(n_caps - 0.5, color="black", linewidth=1)   # separador
     ax.axhline(n_classes - 0.5, color="black", linewidth=1)
     plt.tight_layout()
     plt.savefig(f"{RESULTS_DIR_RELATIONSHIP_CAPS_CLASSES}/Mean_Prob_{nome}_SEED_{seed}.pdf")
     plt.show()
+    plt.close(fig)
 
 
 if __name__ == '__main__':
