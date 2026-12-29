@@ -87,7 +87,7 @@ def BatchShift(imbatch: torch.Tensor, padding_mode_sift, device, pose_dim, t_inp
 def inst_para_with_transf_on_image(model, loader, transf_input):
     """p de cada cápsula para imagens transformadas (distribuição de treino)."""
     ins_para_list = []
-    identidade = torch.tensor([0., 0., 0., 1., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
+    identidade = torch.tensor([0., 0., 0., 0., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
     with torch.no_grad():
         for img, _ in loader:
             img = img.to(DEVICE)
@@ -102,7 +102,7 @@ def inst_para_with_transf_on_image(model, loader, transf_input):
 
 def inst_para_add_transf(model, loader):
     """p de cada cápsula para as imagens originais (transformação identidade)."""
-    identidade = torch.tensor([0., 0., 0., 1., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
+    identidade = torch.tensor([0., 0., 0., 0., 0., 0.], device=DEVICE)  # [tx, ty, angle, scale, shear_x, shear_y]
     ins_para_list, prob_list = [], []
     with torch.no_grad():
         for img, _ in loader:
